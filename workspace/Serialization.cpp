@@ -1,17 +1,21 @@
 #include <iostream>
 #include <fstream>
-#include <vector>
 #include <unordered_map>
+#include <vector>
 #include <string>
 
-struct ListNode {
-  ListNode* prev = nullptr;
-  ListNode* next = nullptr;
-  ListNode* rand = nullptr;
-  std::string data;
-};
+#include <Serialization.hpp>
 
-ListNode* recreate_list(const std::string &filename) {
+void Serialization::free_memory(ListNode* head) {
+  while (head != nullptr) {
+    ListNode* temp_node{head};
+    head = head->next;
+
+    delete temp_node;
+  }
+}
+
+ListNode* Serialization::recreate_list(const std::string &filename) {
   std::ifstream input(filename);
   if (!input.is_open()) {
     return nullptr;
@@ -54,15 +58,15 @@ ListNode* recreate_list(const std::string &filename) {
   return nodes[0];
 }
 
-void serialize(ListNode* head, const std::string &filename) {
+void Serialization::serialize(ListNode* head, const std::string &filename) {
   std::ofstream output(filename, std::ios::binary);
   if (!output.is_open()) {
     return;
   }
 
-  std::unordered_map<ListNode*, size_t> list_nodes;
+  std::unordered_map<ListNode*, int> list_nodes;
   ListNode* temp_node{head};
-  size_t index{0};
+  int index{0};
   
   while (temp_node != nullptr) {
     list_nodes[temp_node] = index;
@@ -93,16 +97,7 @@ void serialize(ListNode* head, const std::string &filename) {
   }
 }
 
-void free_memory(ListNode* head) {
-  while (head != nullptr) {
-    ListNode* temp_node{head};
-    head = head->next;
-
-    delete temp_node;
-  }
-}
-
-ListNode* deserialize(const std::string &filename) {
+ListNode* Serialization::deserialize(const std::string &filename) {
   std::ifstream input(filename, std::ios::binary);
   if (!input.is_open()) {
     return nullptr;
@@ -153,42 +148,4 @@ ListNode* deserialize(const std::string &filename) {
   }
 
   return nodes[0];
-}
-
-void check(ListNode* head) {
-  while (head != nullptr) {
-    std::cout << head->data;
-
-    if (head->rand != nullptr) {
-      std::cout << ' ' << head->rand->data << std::endl;
-    }
-    else {
-      std::cout << ' ' << "nullptr" << std::endl;
-    }
-
-    head = head->next;
-  }
-}
-
-int main(void) {
-  setlocale(LC_ALL, "ru_RU.UTF-8");
-
-  std::cout << "\n-> Recreating list from file" << std::endl;
-  ListNode* ptr_head1 = recreate_list("inlet.in");
-  
-  check(ptr_head1);
-
-  std::cout << "\n-> Serializing list to file" << std::endl;
-  serialize(ptr_head1, "outlet.out");
-
-  free_memory(ptr_head1);
-
-  std::cout << "\n-> Deserializing list from serialized file" << std::endl;
-  ListNode* ptr_head2 = deserialize("outlet.out");
-
-  check(ptr_head2);
-
-  free_memory(ptr_head2);
-
-  return 0;
 }
