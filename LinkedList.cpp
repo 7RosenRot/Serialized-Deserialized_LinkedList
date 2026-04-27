@@ -3,6 +3,8 @@
 #include <vector>
 #include <unordered_map>
 #include <string>
+#include <charconv>
+#include <cstdint>
 
 struct ListNode {
   ListNode* prev = nullptr;
@@ -29,9 +31,21 @@ ListNode* recreate_list(const std::string &filename) {
       previous_node->next = current;
     }
 
-    size_t position = line.find_last_of(';');
+    uint32_t position = line.find_last_of(';');
     std::string current_data = line.substr(0, position);
-    int         current_rand = std::stoi(line.substr(position + 1));
+    
+    std::string str_rand = line.substr(position + 1);
+    int     current_rand = -1;
+    
+    auto [ptr, error] = std::from_chars(
+      str_rand.data(),
+      str_rand.data() + str_rand.size(),
+      current_rand
+    );
+
+    if (error != std::errc()) {
+      current_rand = -1; 
+    }
     
     current->data = current_data;
     current->prev = previous_node;
@@ -42,7 +56,7 @@ ListNode* recreate_list(const std::string &filename) {
     previous_node = current;
   }
 
-  for (size_t i = 0; i < nodes.size(); i += 1) {
+  for (uint32_t i = 0; i < nodes.size(); i += 1) {
     if (rand_index[i] < 0 || rand_index[i] >= nodes.size()) {
       nodes[i]->rand = nullptr;
       continue;
@@ -51,7 +65,7 @@ ListNode* recreate_list(const std::string &filename) {
     nodes[i]->rand = nodes[rand_index[i]];
   }
 
-  return nodes[0];
+  return nodes.empty() ? nullptr : nodes[0];
 }
 
 void serialize(ListNode* head, const std::string &filename) {
@@ -60,9 +74,9 @@ void serialize(ListNode* head, const std::string &filename) {
     return;
   }
 
-  std::unordered_map<ListNode*, size_t> list_nodes;
-  ListNode* temp_node{head};
-  size_t index{0};
+  std::unordered_map<ListNode*, uint32_t> list_nodes;
+  ListNode* temp_node = head;
+  uint32_t index = 0;
   
   while (temp_node != nullptr) {
     list_nodes[temp_node] = index;
@@ -74,8 +88,8 @@ void serialize(ListNode* head, const std::string &filename) {
   output.write(reinterpret_cast<const char*>(&index), sizeof(index));
 
   temp_node = head;
-  size_t data_size;
-  int rand_index;
+  uint32_t data_size;
+  int32_t  rand_index;
 
   while (temp_node != nullptr) {
     data_size = temp_node->data.size();
@@ -85,7 +99,7 @@ void serialize(ListNode* head, const std::string &filename) {
 
     rand_index = -1;
     if (temp_node->rand != nullptr) {
-      rand_index = list_nodes[temp_node->rand];
+      rand_index = static_cast<int32_t>(list_nodes[temp_node->rand]);
     }
     output.write(reinterpret_cast<const char*>(&rand_index), sizeof(rand_index));
 
@@ -95,7 +109,7 @@ void serialize(ListNode* head, const std::string &filename) {
 
 void free_memory(ListNode* head) {
   while (head != nullptr) {
-    ListNode* temp_node{head};
+    ListNode* temp_node = head;
     head = head->next;
 
     delete temp_node;
@@ -108,7 +122,7 @@ ListNode* deserialize(const std::string &filename) {
     return nullptr;
   }
 
-  size_t total_nodes{0};
+  uint32_t total_nodes = 0;
   if (!input.read(reinterpret_cast<char*>(&total_nodes), sizeof(total_nodes))) {
     return nullptr;
   }
@@ -117,42 +131,48 @@ ListNode* deserialize(const std::string &filename) {
     return nullptr;
   }
 
-  std::vector<ListNode*> nodes(total_nodes);
-  std::vector<int>  rand_index(total_nodes);
+  std::vector<ListNode*> nodes(total_nodes, nullptr);
+  std::vector<int32_t>  rand_index(total_nodes);
 
   ListNode* previous_node{nullptr};
-  for (size_t i = 0; i < total_nodes; i += 1) {
-    nodes[i] = new ListNode();
+  try {
+    for (uint32_t i = 0; i < total_nodes; i += 1) {
+      nodes[i] = new ListNode();
 
-    size_t data_size;
-    input.read(reinterpret_cast<char*>(&data_size), sizeof(data_size));
+      uint32_t data_size = 0;
+      input.read(reinterpret_cast<char*>(&data_size), sizeof(data_size));
 
-    if (data_size > 1000) {
-      free_memory(nodes[0]);
-      
-      return nullptr;
+      if (data_size > 1000) {
+        throw std::runtime_error("Invalid data size");
+      }
+
+      nodes[i]->data.resize(data_size);
+      input.read(&nodes[i]->data[0], data_size);
+
+      input.read(reinterpret_cast<char*>(&rand_index[i]), sizeof(rand_index[i]));
+      nodes[i]->prev = previous_node;
+
+      if (previous_node != nullptr) {
+        previous_node->next = nodes[i];
+      }
+
+      previous_node = nodes[i];
     }
 
-    nodes[i]->data.resize(data_size);
-    input.read(&nodes[i]->data[0], data_size);
-
-    input.read(reinterpret_cast<char*>(&rand_index[i]), sizeof(rand_index[i]));
-    nodes[i]->prev = previous_node;
-
-    if (previous_node != nullptr) {
-      previous_node->next = nodes[i];
+    for (uint32_t i = 0; i < total_nodes; i += 1) {
+      if (rand_index[i] != -1) {
+        nodes[i]->rand = nodes[rand_index[i]];
+      }
+    }
+  } catch (...) {
+    for (auto node : nodes) {
+      delete node;
     }
 
-    previous_node = nodes[i];
+    return nullptr;
   }
 
-  for (size_t i = 0; i < total_nodes; i += 1) {
-    if (rand_index[i] != -1) {
-      nodes[i]->rand = nodes[rand_index[i]];
-    }
-  }
-
-  return nodes[0];
+  return nodes.empty() ? nullptr : nodes[0];
 }
 
 void check(ListNode* head) {
